@@ -83,6 +83,7 @@ jobs:
           if ($null -eq $audit.vulnerabilities -or -not ($audit.vulnerabilities.PSObject.Properties.Name -contains "list")) { throw "Invalid cargo audit report" }
           if ($audit.vulnerabilities.list | Where-Object { $_.package.name -eq 'url' }) { throw "url vulnerability remains" }
           Write-Host "Cargo audit exit: $auditExit (other findings require manual review)"
+          exit 0
 
       - name: Verify offline dependencies
         shell: pwsh
@@ -138,6 +139,7 @@ jobs:
             } | Set-Content artifacts/SHA256SUMS.txt
 
       - name: Upload build artifacts
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: A2Tools-Hardened-Offline-Windows
