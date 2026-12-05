@@ -1,0 +1,128 @@
+name: A2Tools Offline Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Record source version
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts
+          git rev-parse HEAD > artifacts/source-commit.txt
+          rustc --version
+          cargo --version
+          node --version
+
+      - name: Scan suspicious source patterns
+        shell: pwsh
+        run: |
+          git grep -n -i -E `
+            'CreateRemoteThread|WriteProcessMemory|ReadProcessMemory|VirtualAllocEx|CryptUnprotectData|SetWindowsHookEx|GetAsyncKeyState|Login Data|Local State|CurrentVersion.*Run|Invoke-WebRequest|DownloadString|FromBase64String' `
+            -- src src-tauri |
+            Out-File artifacts/source-scan.txt
+          exit 0
+
+      - name: Prepare frontend data
+        shell: bash
+        run: |
+          mkdir -p public/i18n public/data public/src/data
+          cp -r src/data/i18n/* public/i18n/
+          cp src/data/skill_icons.json src/data/dot_skill_ids.json public/data/
+          cp src/data/skill_icons.json src/data/dot_skill_ids.json public/src/data/
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Audit npm dependencies
+        shell: pwsh
+        run: |
+          npm audit --json > artifacts/npm-audit.json
+          exit 0
+
+      - name: Audit Rust dependencies
+        shell: pwsh
+        run: |
+          cargo install cargo-audit --locked
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to install cargo-audit"
+          }
+          cargo audit --file src-tauri/Cargo.lock --json > artifacts/cargo-audit.json
+          exit 0
+
+      - name: Verify offline dependencies
+        shell: pwsh
+        run: |
+          cargo tree `
+            --manifest-path src-tauri/Cargo.toml `
+            --locked `
+            --no-default-features `
+            --features desktop `
+            > artifacts/dependency-tree.txt
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Cargo dependency check failed"
+          }
+
+          $online = Select-String `
+            -Path artifacts/dependency-tree.txt `
+            -Pattern 'reqwest v|discord-rich-presence v|tokio-tungstenite v'
+
+          if ($online) {
+            $online
+            throw "Unexpected online dependencies detected"
+          }
+
+      - name: Build offline MSI
+        shell: bash
+        run: |
+          npm run tauri -- build --bundles msi -- --no-default-features --features desktop --locked
+
+      - name: Package installer and checksums
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem `
+            src-tauri/target/release/bundle/msi `
+            -Filter *.msi
+
+          if (-not $msi) {
+            throw "No MSI installer generated"
+          }
+
+          $msi | Copy-Item -Destination artifacts
+
+          Get-ChildItem artifacts -Filter *.msi |
+            ForEach-Object {
+              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+              "$hash  $($_.Name)"
+            } | Set-Content artifacts/SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: A2Tools-Offline-Windows
+          path: artifacts/
+          retention-days: 7
+          if-no-files-found: error
