@@ -1,12 +1,6 @@
 (function initSkillIcons(global) {
-  const BASE_URL = "https://assets.playnccdn.com/static-aion2-gamedata/resources";
-  // Our own copy of the game's icons (a2tools.app/icons/game/<name>.png, a
-  // WebP): tried first, the game's CDN after it.
-  const A2_ICONS = "https://a2tools.app/icons/game";
-  const ownCopy = (url) => {
-    const name = String(url).startsWith(BASE_URL + "/") ? String(url).slice(BASE_URL.length + 1) : "";
-    return name && !name.includes("/") ? `${A2_ICONS}/${name}` : null;
-  };
+  const BASE_URL = "/assets/game-icons";
+  // Local assets only; the archive does not include the original CDN images.
   const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
 
   // Lucide "swords" icon for basic attacks
@@ -170,7 +164,7 @@
     const base4 = code.slice(0, 4);
     const iconName = getSkillIconMap()[base4];
     if (iconName) {
-      return [`${A2_ICONS}/${iconName}.png`, `${BASE_URL}/${iconName}.png`, WAND_ICON];
+      return [`${BASE_URL}/${iconName}.png`, WAND_ICON];
     }
 
     // Fallback: algorithmic approach for skills not in the table
@@ -181,10 +175,10 @@
     if (!Number.isFinite(sub)) return [WAND_ICON];
 
     const built = buildIconUrl(classCode, sub, false);
-    return [ownCopy(built), built, WAND_ICON].filter(Boolean);
+    return [built, WAND_ICON];
   };
 
-  // In-memory blob URL cache: CDN url → blob URL (instant, no decode cost)
+  // In-memory blob URL cache: local asset path → blob URL
   const blobCache = new Map();    // url → blobUrl
   const blobPending = new Map();  // url → Promise<blobUrl|null>
   // URLs whose fetch failed. The icon CDN only sends CORS headers to
@@ -195,9 +189,11 @@
   const fetchFailed = new Set();
   const unavailable = new Set();
   // A caller may give its own list (`skill.candidates`), as buff icons do.
+  const isLocalIcon = (url) => typeof url === "string" && /^\/assets\/game-icons\/[A-Za-z0-9_]+\.png$/.test(url);
+  const isFallback = (url) => [SWORDS_ICON, WAND_ICON, DOT_ICON, TRANSPARENT_PIXEL].includes(url);
   const getIconCandidates = (skill = {}) =>
     (Array.isArray(skill.candidates) ? skill.candidates : resolveIconCandidates(skill))
-      .filter((url) => !unavailable.has(url));
+      .filter((url) => (isLocalIcon(url) || isFallback(url)) && !unavailable.has(url));
 
   // A neutral dot, for a buff with no icon of its own and no skill's.
   const DOT_ICON = "data:image/svg+xml," + encodeURIComponent(
@@ -222,7 +218,7 @@
       }
     }
     out.push(DOT_ICON);
-    return out.filter((url) => !unavailable.has(url));
+    return out.filter((url) => (isLocalIcon(url) || isFallback(url)) && !unavailable.has(url));
   };
 
   // Warn only when an icon is missing or its direct image load also fails.
@@ -244,8 +240,8 @@
     if (blobPending.has(url)) return blobPending.get(url);
     if (unavailable.has(url)) return Promise.resolve(null);
     if (fetchFailed.has(url)) return Promise.resolve(null);
-    // Only cache CDN URLs (not data: URIs)
-    if (!url.startsWith("http")) return Promise.resolve(null);
+    // Only cache approved local image paths (not data: URIs)
+    if (!isLocalIcon(url)) return Promise.resolve(null);
 
     const cacheKey = urlToCacheKey(url);
     const bridge = window.javaBridge;
@@ -270,8 +266,8 @@
       })
       .then((diskBlob) => {
         if (diskBlob) return diskBlob;
-        // Fetch from CDN and persist to disk cache
-        return fetch(url, { mode: "cors", credentials: "omit" })
+        // Fetch a bundled asset and persist to disk cache
+        return fetch(url, { mode: "same-origin", credentials: "omit", redirect: "error" })
           .then((r) => {
             if (!r.ok) {
               const error = new Error(r.status);
@@ -350,7 +346,7 @@
     }
 
     // For data: URIs (SVG fallbacks), apply directly
-    if (!primaryUrl.startsWith("http")) {
+    if (!isLocalIcon(primaryUrl)) {
       imgEl.classList.remove("isPlaceholder");
       imgEl.src = primaryUrl;
       return;
@@ -377,7 +373,7 @@
   const handleImgError = (imgEl) => {
     if (!imgEl) return;
     const failedSrc = imgEl.getAttribute("src") || "";
-    if (failedSrc.startsWith("http") && !unavailable.has(failedSrc)) {
+    if (isLocalIcon(failedSrc) && !unavailable.has(failedSrc)) {
       unavailable.add(failedSrc);
       logFailure(`could not load ${failedSrc}`);
     }
@@ -406,6 +402,7 @@
     }
     imgEl.dataset.iconIndex = String(idx);
     const nextUrl = candidates[idx];
+    if (!isLocalIcon(nextUrl) && !isFallback(nextUrl)) { imgEl.src = WAND_ICON; return; }
 
     // Use blob cache for CDN fallbacks too
     const cached = blobCache.get(nextUrl);

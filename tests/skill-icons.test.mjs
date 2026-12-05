@@ -19,55 +19,44 @@ function image() {
   return { dataset: {}, style: {}, classList: { remove() {} }, getAttribute(name) { return this[name]; } };
 }
 
-test("Chanter 1877 uses the game-data passive icon rather than guessing 077", () => {
+test("Chanter 1877 uses the local passive icon and a fallback", () => {
   const { icons } = setup();
-  // Our own copy first (a2tools.app), the game's CDN after it.
-  const [own, game] = icons.getIconCandidates(skill);
-  assert.equal(own, "https://a2tools.app/icons/game/ICON_CH_SKILL_Passive_007.png");
-  assert.equal(game, "https://assets.playnccdn.com/static-aion2-gamedata/resources/ICON_CH_SKILL_Passive_007.png");
+  const [local, fallback] = icons.getIconCandidates(skill);
+  assert.equal(local, "/assets/game-icons/ICON_CH_SKILL_Passive_007.png");
+  assert.match(fallback, /^data:image\/svg/);
 });
 
 for (const status of [404, 410]) {
-  test(`${status} skips direct retries across concurrent images and redraws`, async () => {
+  test(`${status} skips repeat requests and falls back locally`, async () => {
     let requests = 0;
-    const { icons, logs } = setup(async () => { requests += 1; return { ok: false, status }; });
+    const { icons } = setup(async (url, opts) => {
+      requests += 1;
+      assert.match(url, /^\/assets\/game-icons\//);
+      assert.equal(opts.mode, "same-origin");
+      assert.equal(opts.redirect, "error");
+      return { ok: false, status };
+    });
     const images = Array.from({ length: 4 }, image);
     images.forEach((img) => icons.applyIconToImage(img, skill));
     await tick();
     assert.equal(requests, 1);
-    // Our copy (a2tools.app) is gone: the game's CDN copy instead.
-    images.forEach((img) => assert.match(img.src, /^https:\/\/assets\.playnccdn\.com\//));
-    const redrawn = image();
-    icons.applyIconToImage(redrawn, skill);
-    await tick();
-    // Asked once, gone too: the wand, and neither host asked again.
-    assert.match(redrawn.src, /^data:image\/svg/);
-    assert.equal(requests, 2);
+    images.forEach((img) => assert.match(img.src, /^data:image\/svg/));
     const again = image();
     icons.applyIconToImage(again, skill);
     await tick();
     assert.match(again.src, /^data:image\/svg/);
-    assert.equal(requests, 2);
+    assert.equal(requests, 1);
   });
 }
 
-test("CORS failure still tries a direct image, but repeated image errors are cached", async () => {
+test("external icon candidates and direct external fetches are refused", async () => {
   let requests = 0;
-  const { icons, logs } = setup(async () => { requests += 1; throw new TypeError("Failed to fetch"); });
-  const images = Array.from({ length: 4 }, image);
-  images.forEach((img) => icons.applyIconToImage(img, skill));
-  await tick();
-  images.forEach((img) => assert.match(img.src, /^https:/));
-  assert.equal(logs.length, 0);
-  images.forEach((img) => icons.handleImgError(img));
-  assert.equal(logs.length, 1);
-  assert.match(logs[0], /could not load/);
-  // Our copy failed as an image: the game's CDN copy next, tried the same way.
-  const redrawn = image();
-  icons.applyIconToImage(redrawn, skill);
-  await tick();
-  assert.match(redrawn.src, /^https:\/\/assets\.playnccdn\.com\//);
-  assert.equal(requests, 2);
+  const { icons } = setup(async () => { requests += 1; throw new Error("unexpected fetch"); });
+  for (const url of ["https://example.com/x.png", "//example.com/x.png", "/assets/game-icons/../x.png"]) {
+    assert.equal(icons.getIconCandidates({ candidates: [url] }).length, 0);
+    assert.equal(await icons._fetchAsBlob(url), null);
+  }
+  assert.equal(requests, 0);
 });
 
 test("successful downloads are shared and an old response cannot replace a new skill", async () => {

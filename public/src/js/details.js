@@ -2372,18 +2372,17 @@ const createDetailsUI = ({
     const tryLoad = (idx) => {
       if (idx >= candidates.length) return;
       const url = candidates[idx];
-      // For data: URIs, load directly
-      if (!url.startsWith("http")) {
+      entry.img.onload = () => { entry.ready = true; scheduleTimelineRedraw(); };
+      entry.img.onerror = () => tryLoad(idx + 1);
+      if (url.startsWith("data:")) {
         entry.img.src = url;
-        entry.img.onload = () => { entry.ready = true; scheduleTimelineRedraw(); };
         return;
       }
-      // Use skillIcons blob cache (fetchAsBlob) if available, else fetch directly
+      // Only local icon assets or cached copies. Never fetch a remote icon.
+      if (!/^\/assets\/game-icons\/[A-Za-z0-9_]+\.png$/.test(url)) { tryLoad(idx + 1); return; }
       const fetchPromise = window.skillIcons?._fetchAsBlob
         ? window.skillIcons._fetchAsBlob(url)
-        : fetch(url, { mode: "cors", credentials: "omit" })
-            .then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
-            .then((blob) => URL.createObjectURL(blob));
+        : Promise.resolve(null);
       fetchPromise
         .then((blobUrl) => {
           if (!blobUrl) throw new Error("no blob");

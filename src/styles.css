@@ -10481,3 +10481,9 @@ html.a2-offline .historyUploadBtn {
   background: var(--bar-base);
   background-blend-mode: normal;
 }
+
+/* Hardened fork: these optional features are intentionally disabled. */
+.runAsAdminRow,
+.settingsToggle:has(.saveRawPacketsCheckbox),
+.settingsNavItem[data-section="plugins"],
+#settingsSection-plugins { display: none !important; }

@@ -1,0 +1,26 @@
+# Hardened A2Tools offline source (2.1.12)
+
+Base: the supplied GitHub source archive, commit `90c14fe282b781525c5656d00b56128a2e01e78b` (ZIP comment). This is a local hardening fork, not an official or signed release. Upstream GPL-3.0 license is preserved.
+
+## Changes
+- Default Cargo features are desktop only; explicitly enabling `online` now produces a compilation error. Upstream online source is retained for reference but is not intended to be compiled.
+- Removed `msSmartScreenProtection` from both main-window and dynamic-window Chromium argument lists. Other arguments are unchanged.
+- Removed external CDN/API origins from production/development CSP. Retained Tauri IPC, local plugin frame origins, and dev server websocket. Removed opener capability and disabled the native external URL command and frontend browser popup helper.
+- Skill/buff images use safe local paths under `public/assets/game-icons/`, previously cached copies or existing generic fallback icons. Full original skill icon assets are NOT in the supplied ZIP. No new copyrighted icon archive is included. Locally provided PNGs can be placed in that directory before building. Skill names, combat data, DPS graphs and history logic are not deliberately removed.
+- Removed Npcap installer download/launch flow and MSI Npcap wizard. Missing Npcap produces a manual-install notice. MSI launch-on-finish defaults to off. Install Npcap and WebView2 separately from trusted vendor sources if required.
+- Disabled self-elevation on startup and through the settings restart command; disable raw packet log recording at startup and IPC command; hide these controls. Existing saved raw logs, if any, are not erased. Run the meter normally, not as Administrator. Npcap installation and per-machine MSI installation may still require administrator permission. Optional features requiring elevation may not work.
+- Installed and developer plugin discovery uses empty lists; enabling developer mode or adding a folder is refused. Plugin internals are retained to avoid disrupting core host wiring. Plugin settings are hidden. Optional plugin features are intentionally not supported.
+- Updated manual GitHub Actions workflow: resolves `url` exactly to 2.5.9, copies resulting lockfile and diff to artifacts, checks the Rust audit report for remaining url advisories, checks selected network dependencies, builds frontend and runs tests before MSI build. Source scan is advisory only. Other Rust advisory findings and npm audit findings are not hard failures. Original unrelated GitHub workflow files moved to `docs/upstream-workflows/` so they are not active in the hardened fork.
+
+## Build in your existing GitHub fork
+1. Apply the supplied Git patch to the original fork revision (or replace the corresponding source tree, including hidden files and workflow deletions/moves). Commit and push changes to your fork. No build tools are needed on your gaming PC.
+2. Run **Actions → A2Tools Hardened Offline Build → Run workflow**. The workflow is `.github/workflows/offline-build.yml`.
+3. Download `A2Tools-Hardened-Offline-Windows` if successful. Review `cargo-audit.json`, `npm-audit.json`, `source-scan.txt`, `dependency-tree.txt`, `Cargo.lock`, and `lockfile-diff.txt` before installing. Verify `SHA256SUMS.txt` against the MSI. Consider committing the resulting reviewed Cargo.lock to your fork to improve reproducibility.
+4. Test on an isolated Windows environment first. Use an outbound network restriction appropriate to the meter and its WebView subprocesses, and monitor for traffic. Do not globally block WebView2 if other applications depend on it. Test ordinary-user capture, live meter, history, timeline, graph and icon fallback. No third-party meter is guaranteed safe under NCSoft rules.
+
+## Verification and limits
+- 249 JavaScript tests passed under Node.js 22.16.0 using copied local i18n resources in a temporary dist directory (not a full Vite build). Updated tests cover local icon resolution, missing files, blocked external URLs, caching and buff icon paths. Modified JS syntax checks, JSON/TOML/YAML parse checks passed.
+- Rust/Cargo toolchain and Windows packaging are unavailable here; compilation, MSI creation, actual packet capture, native runtime behavior and the updated dependency lockfile are not verified. The original Cargo.lock is deliberately retained rather than fabricating a registry checksum. CI must resolve 2.5.9 successfully or fail.
+- No direct `SendInput` reference found in the application's Rust source. Its previously observed PE import could come from a dependency; its origin has not been proven. Do not remove a framework import blindly.
+- WebView/OS/framework behavior, native dependencies, build-time downloads, installer privileges and local data retention remain trust considerations. CSP limits resources but is not a network sandbox or a general navigation policy. A new source review and runtime test are necessary before claiming malware-free or fully offline behavior.
+- Application identifier and version are unchanged to preserve existing history compatibility; uninstall the old build first if necessary, after backing up local history/settings. Do not install over an untrusted build and assume it cleans existing data.

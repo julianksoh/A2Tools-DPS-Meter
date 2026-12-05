@@ -4280,12 +4280,7 @@ class DpsApp {
   openExternalLink(url, { externalOnly = false } = {}) {
     if (!url) return;
     window.javaBridge?.openBrowser?.(url);
-    if (externalOnly) return;
-    try {
-      window.open(url, "_blank", "noopener");
-    } catch {
-      // ignore
-    }
+    // Hardened build: never open a browser window from the meter.
   }
 
   copySupportValue(value, message) {

@@ -682,12 +682,9 @@ impl PluginHost {
     /// same plugin, so its author tests their own files.
     pub fn reload(self: &Arc<Self>, app: &tauri::AppHandle) {
         let Some(state) = app.try_state::<AppState>() else { return };
-        let dev = state.settings.get(DEV_MODE_KEY).as_deref() == Some("true");
-        let folders: Vec<String> = if dev {
-            state.settings.get(DEV_FOLDERS_KEY).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
-        } else {
-            Vec::new()
-        };
+        let _ = state;
+        let dev = false;
+        let folders: Vec<String> = Vec::new();
         let mut loaded = Vec::new();
         let mut errors = Vec::new();
         for folder in folders {
@@ -713,14 +710,7 @@ impl PluginHost {
         if let Ok(dir) = plugins_dir(app) {
             catalog::keep_serials_in(&dir);
         }
-        let installed = plugins_dir(app)
-            .ok()
-            .and_then(|dir| std::fs::read_dir(dir).ok())
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.is_dir() && path.file_name().is_some_and(|n| !n.to_string_lossy().starts_with('.')));
+        let installed = std::iter::empty::<std::path::PathBuf>();
         for dir in installed {
             match load_folder(&dir) {
                 Ok(l) if loaded.iter().any(|x: &Loaded| x.manifest.id == l.manifest.id) => {
@@ -1251,6 +1241,7 @@ pub fn plugin_list(app: tauri::AppHandle) -> Result<PluginsView, String> {
 /// command deadlocks on Windows.
 #[tauri::command]
 pub async fn plugin_set_dev_mode(app: tauri::AppHandle, enabled: bool) -> Result<PluginsView, String> {
+    if enabled { return Err("Developer plugins disabled in hardened build".into()); }
     let state = app.try_state::<AppState>().ok_or("no app state")?;
     state.settings.set(DEV_MODE_KEY, if enabled { "true" } else { "false" });
     let host = host(&app)?;
@@ -1263,21 +1254,8 @@ pub async fn plugin_set_dev_mode(app: tauri::AppHandle, enabled: bool) -> Result
 /// Async, as the screenshot folder picker is: the dialog must not block the main thread.
 #[tauri::command]
 pub async fn plugin_add_folder(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<PluginsView, String> {
-    let Some(folder) = crate::platform::screenshot::pick_folder(&window, None) else {
-        return Ok(view(&app, &*host(&app)?));
-    };
-    load_folder(Path::new(&folder))?;
-    let state = app.try_state::<AppState>().ok_or("no app state")?;
-    let mut folders: Vec<String> =
-        state.settings.get(DEV_FOLDERS_KEY).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    if !folders.contains(&folder) {
-        folders.push(folder);
-    }
-    state.settings.set(DEV_FOLDERS_KEY, &serde_json::to_string(&folders).unwrap_or_default());
-    let host = host(&app)?;
-    host.reload(&app);
-    restore_windows(&app);
-    Ok(view(&app, &host))
+    let _ = (app, window);
+    Err("Local plugins disabled in hardened build".into())
 }
 
 /// A plugin whose version changed when its folder was read again.

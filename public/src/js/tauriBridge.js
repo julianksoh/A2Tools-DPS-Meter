@@ -27,7 +27,7 @@
     })
     .catch(() => window.a2Build);
   const { listen } = window.__TAURI__.event;
-  const { open: shellOpen } = window.__TAURI__.opener;
+  
 
   // The backend enables compositor resizing on GNOME and KDE.
   const isLinux = document.documentElement.classList.contains("linux");
@@ -368,10 +368,7 @@
   });
 
   listen("npcap-missing", () => {
-    const msg = "Npcap is required for packet capture but is not installed.\n\nWould you like to download it now?";
-    if (confirm(msg)) {
-      shellOpen("https://npcap.com/#download");
-    }
+    alert("Npcap is required for packet capture. Install it manually from npcap.com, then restart the meter.");
   });
 
   listen("combat-reset", () => {

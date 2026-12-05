@@ -541,7 +541,7 @@ pub fn click_through_by_region() -> bool {
 /// meter's pages now share one renderer and the plugins' theirs; a plugin's
 /// page is still never in the meter's process (eight renderers and 656 MB
 /// became two and 423 MB, 2026-11-15).
-pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --process-per-site";
+pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required --process-per-site";
 
 /// Every window's WebView2 flags (`BROWSER_ARGS`). WebView2 has no related
 /// views as WebKitGTK has (see the Linux version): its browser and GPU

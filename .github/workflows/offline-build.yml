@@ -1,4 +1,4 @@
-name: A2Tools Offline Build
+name: A2Tools Hardened Offline Build
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
       - name: Checkout source
@@ -62,6 +62,14 @@ jobs:
           npm audit --json > artifacts/npm-audit.json
           exit 0
 
+      - name: Update vulnerable url dependency
+        shell: pwsh
+        run: |
+          cargo update --manifest-path src-tauri/Cargo.toml -p url --precise 2.5.9
+          if ($LASTEXITCODE -ne 0) { throw "url security update failed" }
+          Copy-Item src-tauri/Cargo.lock artifacts/Cargo.lock
+          git diff -- src-tauri/Cargo.lock | Out-File artifacts/lockfile-diff.txt
+
       - name: Audit Rust dependencies
         shell: pwsh
         run: |
@@ -70,7 +78,11 @@ jobs:
             throw "Failed to install cargo-audit"
           }
           cargo audit --file src-tauri/Cargo.lock --json > artifacts/cargo-audit.json
-          exit 0
+          $auditExit = $LASTEXITCODE
+          $audit = Get-Content artifacts/cargo-audit.json -Raw | ConvertFrom-Json
+          if ($null -eq $audit.vulnerabilities -or -not ($audit.vulnerabilities.PSObject.Properties.Name -contains "list")) { throw "Invalid cargo audit report" }
+          if ($audit.vulnerabilities.list | Where-Object { $_.package.name -eq 'url' }) { throw "url vulnerability remains" }
+          Write-Host "Cargo audit exit: $auditExit (other findings require manual review)"
 
       - name: Verify offline dependencies
         shell: pwsh
@@ -88,12 +100,18 @@ jobs:
 
           $online = Select-String `
             -Path artifacts/dependency-tree.txt `
-            -Pattern 'reqwest v|discord-rich-presence v|tokio-tungstenite v'
+            -Pattern 'reqwest v|discord-rich-presence v|tokio-tungstenite v|hyper v|rustls v|url v2\.5\.8'
 
           if ($online) {
             $online
             throw "Unexpected online dependencies detected"
           }
+
+      - name: Build frontend and run tests
+        shell: bash
+        run: |
+          npm run build
+          node --test tests/*.test.mjs
 
       - name: Build offline MSI
         shell: bash
@@ -122,7 +140,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: A2Tools-Offline-Windows
+          name: A2Tools-Hardened-Offline-Windows
           path: artifacts/
           retention-days: 7
           if-no-files-found: error

@@ -12,6 +12,9 @@
 //! the wasm build fails rather than the divergence being discovered later in a
 //! log whose numbers nobody can reproduce.
 
+#[cfg(feature = "online")]
+compile_error!("This hardened fork intentionally prohibits the online feature.");
+
 // ── parser core: must stay wasm-clean ──────────────────────────────────────
 pub mod capture;
 pub mod clock;

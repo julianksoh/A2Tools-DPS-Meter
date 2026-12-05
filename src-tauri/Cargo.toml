@@ -22,7 +22,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 #   cargo check --no-default-features --target wasm32-unknown-unknown
 #
 # is the check that enforces it.
-default = ["desktop", "online"]
+default = ["desktop"]
 # Never shipped: the updater reads its manifest from test/ on the CDN, to try
 # a release's update path on an installed build (signed and checked as ever).
 update-test = ["online"]

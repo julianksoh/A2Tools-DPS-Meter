@@ -153,7 +153,7 @@ test("a buff's icon is its own, then its skill's, then a dot", () => {
   const window = { javaBridge: { readResource: () => iconMap } };
   vm.runInNewContext(iconSource, { window, console });
   const candidates = window.skillIcons.getAbnormalIconCandidates("ICON_Abnormal_DotHp", 18770000);
-  assert.equal(candidates[0], "https://assets.playnccdn.com/static-aion2-gamedata/resources/ICON_Abnormal_DotHp.png");
+  assert.equal(candidates[0], "/assets/game-icons/ICON_Abnormal_DotHp.png");
   assert.match(candidates[1], /ICON_CH_SKILL/);
   assert.match(candidates.at(-1), /^data:image\/svg\+xml,.*circle/);
   const bare = window.skillIcons.getAbnormalIconCandidates(undefined, 0);

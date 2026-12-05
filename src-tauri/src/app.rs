@@ -1770,8 +1770,9 @@ async fn set_run_as_admin(app: tauri::AppHandle, enabled: bool) -> Result<bool, 
 
 #[tauri::command]
 fn set_packet_logging(state: tauri::State<'_, AppState>, enabled: bool) {
-    logging::logger::set_packet_log_enabled(enabled, &state.app_data_dir);
-    state.settings.set("dpsMeter.saveRawPackets", if enabled { "true" } else { "false" });
+    let _ = enabled;
+    logging::logger::set_packet_log_enabled(false, &state.app_data_dir);
+    state.settings.set("dpsMeter.saveRawPackets", "false");
 }
 
 #[cfg(feature = "online")]
@@ -2602,11 +2603,8 @@ fn build_features() -> serde_json::Value {
 /// program's link would have run as the meter (security audit M1, 2026-10-26).
 #[tauri::command]
 fn open_url(url: String) {
-    if openable_url(&url) {
-        platform::shell::open_url(&url);
-    } else {
-        tracing::warn!("open_url: refused a link that isn't http(s) or mailto");
-    }
+    let _ = url;
+    tracing::info!("External links are disabled in the hardened build");
 }
 
 /// An http(s) link with a host and no credentials, or a mailto link: no
@@ -4137,22 +4135,10 @@ fn elevate_at_start() {
 /// now: the new meter is started elevated, then this one closes. Ok(false)
 /// when Windows' prompt was refused (nothing changes then).
 pub(crate) fn restart_as_admin(app: &tauri::AppHandle) -> Result<bool, String> {
-    if platform::admin::is_admin() {
-        if let Some(state) = app.try_state::<AppState>() {
-            state.settings.set("dpsMeter.runAsAdmin", "true");
-        }
-        return Ok(true);
-    }
-    let pid = std::process::id().to_string();
-    if !platform::admin::relaunch_elevated(&[AFTER_ARG.to_string(), pid])? {
-        return Ok(false);
-    }
     if let Some(state) = app.try_state::<AppState>() {
-        state.settings.set("dpsMeter.runAsAdmin", "true");
+        state.settings.set("dpsMeter.runAsAdmin", "false");
     }
-    tracing::info!("Restarting as administrator");
-    app.exit(0);
-    Ok(true)
+    Err("Elevation disabled in the hardened build".into())
 }
 
 pub fn run() {
@@ -4162,7 +4148,7 @@ pub fn run() {
     if let Some(note) = process_note {
         tracing::info!("{note}");
     }
-    elevate_at_start();
+    // Hardened build: never automatically restart elevated.
 
     let mut context = tauri::generate_context!();
     if platform::window_startup::loads_hidden()
@@ -4508,9 +4494,8 @@ pub fn run() {
                     }
                 });
             }
-            if settings.get("dpsMeter.saveRawPackets").as_deref() == Some("true") {
-                logging::logger::set_packet_log_enabled(true, &app_data_dir);
-            }
+            settings.set("dpsMeter.saveRawPackets", "false");
+            logging::logger::set_packet_log_enabled(false, &app_data_dir);
             // The game on another PC, its traffic mirrored here (#84).
             crate::capture::pcap_capturer::set_mirrored(settings.get("dpsMeter.mirroredCapture").as_deref() == Some("true"));
             // A capture device the player picked by hand (Settings, Auto-detect
